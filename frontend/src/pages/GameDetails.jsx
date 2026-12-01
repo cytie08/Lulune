@@ -105,7 +105,11 @@ export default function GameDetails() {
 
         if (!active) return;
 
-        setGame(gameResult);
+        setGame({
+          ...gameResult,
+          play_count:
+            playerResult?.game?.play_count ?? gameResult?.play_count ?? 0,
+        });
         setPublishedData(playerResult);
       } catch (err) {
         if (active) {
@@ -153,11 +157,6 @@ export default function GameDetails() {
       active = false;
     };
   }, [game, gameId]);
-
-  // บันทึกยอดเข้าเล่น (+1) เมื่อกดเริ่มอ่าน
-  const handleTrackPlay = () => {
-    api.post(`/games/${gameId}/play-count`).catch(() => {});
-  };
 
   const handleOpenReport = () => {
     if (!user) {
@@ -259,6 +258,8 @@ export default function GameDetails() {
   const hasBanner = Boolean(game.thumbnail_url);
   const backdropUrl = imageUrl(game.thumbnail_url || game.cover_url);
   const currentUserId = user?.userId || user?.user_id;
+  const creatorDisplayName =
+    game.creator_display_name || game.creator_username || "ไม่ระบุนามปากกา";
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 text-white sm:px-6 sm:py-10">
@@ -328,9 +329,18 @@ export default function GameDetails() {
               <UserRound size={17} className="shrink-0 text-purple-400" />
               <span>
                 ผู้แต่ง:{" "}
-                <span className="font-medium text-gray-200">
-                  {game.creator_username || "ไม่ระบุนามปากกา"}
-                </span>
+                {game.creator_username ? (
+                  <Link
+                    to={`/users/${encodeURIComponent(game.creator_username)}`}
+                    className="font-medium text-purple-300 underline-offset-4 hover:text-purple-200 hover:underline"
+                  >
+                    {creatorDisplayName}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-gray-200">
+                    {creatorDisplayName}
+                  </span>
+                )}
               </span>
             </div>
 
@@ -350,7 +360,6 @@ export default function GameDetails() {
             {continueUrl && (
               <Link
                 to={continueUrl}
-                onClick={handleTrackPlay}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 px-6 py-3 font-semibold shadow-lg shadow-purple-600/20 transition hover:bg-purple-500 sm:w-auto"
               >
                 <Play size={18} />
@@ -360,7 +369,6 @@ export default function GameDetails() {
 
             <Link
               to={playUrl}
-              onClick={handleTrackPlay}
               className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 font-semibold transition sm:w-auto ${
                 continueUrl
                   ? "border border-white/20 bg-white/10 hover:bg-white/20"
@@ -530,6 +538,8 @@ export default function GameDetails() {
                   const canDelete =
                     user?.role === "admin" ||
                     Number(item.user_id) === Number(currentUserId);
+                  const reviewerName =
+                    item.display_name || item.username || "สมาชิก";
 
                   return (
                     <div
@@ -537,33 +547,68 @@ export default function GameDetails() {
                       className="rounded-xl border border-white/10 bg-[#10101b] p-4"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-white">
-                              @{item.username || "สมาชิก"}
-                            </span>
-                            {item.role === "admin" && (
-                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                                ADMIN
-                              </span>
+                        <div className="flex items-start gap-3">
+                          {/* รูปโปรไฟล์คนคอมเมนต์ */}
+                          <Link
+                            to={item.username ? `/users/${encodeURIComponent(item.username)}` : "#"}
+                            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-purple-600/25 text-purple-300 ring-1 ring-white/10 transition hover:ring-purple-400"
+                          >
+                            {item.avatar_url ? (
+                              <img
+                                src={item.avatar_url}
+                                alt={reviewerName}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <UserRound size={17} />
                             )}
-                            <div className="flex items-center gap-0.5">
-                              {[1, 2, 3, 4, 5].map((s) => (
-                                <Star
-                                  key={s}
-                                  size={12}
-                                  className={
-                                    s <= item.rating
-                                      ? "fill-amber-400 text-amber-400"
-                                      : "text-gray-700"
-                                  }
-                                />
-                              ))}
+                          </Link>
+
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {item.username ? (
+                                <Link
+                                  to={`/users/${encodeURIComponent(item.username)}`}
+                                  className="text-sm font-semibold text-white transition hover:text-purple-300"
+                                >
+                                  {reviewerName}
+                                </Link>
+                              ) : (
+                                <span className="text-sm font-semibold text-white">
+                                  {reviewerName}
+                                </span>
+                              )}
+
+                              {item.username && (
+                                <span className="text-xs text-gray-500">
+                                  @{item.username}
+                                </span>
+                              )}
+
+                              {item.role === "admin" && (
+                                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                                  ADMIN
+                                </span>
+                              )}
+
+                              <div className="flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((s) => (
+                                  <Star
+                                    key={s}
+                                    size={12}
+                                    className={
+                                      s <= item.rating
+                                        ? "fill-amber-400 text-amber-400"
+                                        : "text-gray-700"
+                                    }
+                                  />
+                                ))}
+                              </div>
                             </div>
+                            <p className="mt-0.5 text-[11px] text-gray-500">
+                              {formatDate(item.created_at)}
+                            </p>
                           </div>
-                          <p className="mt-0.5 text-[11px] text-gray-500">
-                            {formatDate(item.created_at)}
-                          </p>
                         </div>
 
                         {canDelete && (
@@ -578,7 +623,7 @@ export default function GameDetails() {
                         )}
                       </div>
 
-                      <p className="mt-2.5 whitespace-pre-wrap break-words text-sm text-gray-300">
+                      <p className="mt-2.5 whitespace-pre-wrap break-words pl-12 text-sm text-gray-300">
                         {item.comment_text}
                       </p>
                     </div>

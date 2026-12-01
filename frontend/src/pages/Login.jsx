@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,30 @@ export default function Login() {
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // วัดความกว้างกรอบปุ่ม Google อัตโนมัติให้พอดีกับทุกขนาดหน้าจอ
+  const googleContainerRef = useRef(null);
+  const [googleBtnWidth, setGoogleBtnWidth] = useState(280);
+
+  useEffect(() => {
+    const el = googleContainerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const containerWidth = Math.floor(el.getBoundingClientRect().width);
+      if (containerWidth > 0) {
+        // จำกัดความกว้างสูงสุดไม่เกิน 380px และไม่ต่ำกว่า 200px
+        setGoogleBtnWidth(Math.max(200, Math.min(380, containerWidth)));
+      }
+    };
+
+    updateWidth();
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+
+    return () => observer.disconnect();
+  }, []);
 
   const handleChange = (event) => {
     setForm({
@@ -58,13 +82,13 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-[85vh] items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#171725] p-8 shadow-2xl">
+    <div className="flex min-h-[85vh] items-center justify-center px-4 py-6">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#171725] p-6 shadow-2xl sm:p-8">
         <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold">
+          <h1 className="text-2xl font-bold sm:text-3xl">
             ยินดีต้อนรับกลับมา
           </h1>
-          <p className="mt-2 text-gray-400">
+          <p className="mt-2 text-sm text-gray-400 sm:text-base">
             เข้าสู่ระบบเพื่ออ่านและแต่งนิยายของคุณต่อ
           </p>
         </div>
@@ -123,14 +147,17 @@ export default function Login() {
           <div className="h-px flex-1 bg-white/10" />
         </div>
 
-        <div className="flex justify-center">
+        <div
+          ref={googleContainerRef}
+          className="flex w-full justify-center overflow-hidden"
+        >
           <GoogleLogin
             onSuccess={handleGoogleSuccess}
             onError={() => setError('การเข้าสู่ระบบด้วย Google ถูกยกเลิกหรือล้มเหลว')}
             theme="filled_black"
             shape="rectangular"
             size="large"
-            width="380"
+            width={String(googleBtnWidth)}
           />
         </div>
 

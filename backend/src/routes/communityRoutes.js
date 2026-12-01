@@ -3,7 +3,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const authMiddleware = require('../middleware/authMiddleware');
 
-// 1. ดึงคอมเมนต์และคะแนนดาวเฉลี่ยของนิยาย
+// 1. ดึงคอมเมนต์และคะแนนดาวเฉลี่ยของนิยาย (พร้อม display_name และ avatar_url)
 router.get('/games/:gameId/comments', async (req, res) => {
   try {
     const gameId = Number(req.params.gameId);
@@ -11,7 +11,7 @@ router.get('/games/:gameId/comments', async (req, res) => {
     const [comments] = await pool.query(
       `SELECT 
         c.comment_id, c.game_id, c.user_id, c.rating, c.comment_text, c.created_at,
-        u.username, u.role
+        u.username, u.display_name, u.avatar_url, u.role
       FROM game_comments c
       LEFT JOIN users u ON c.user_id = u.user_id
       WHERE c.game_id = ?
@@ -54,7 +54,6 @@ router.post('/games/:gameId/comments', authMiddleware, async (req, res) => {
       return res.status(400).json({ success: false, message: 'กรุณาพิมพ์ข้อความแสดงความคิดเห็น' });
     }
 
-    // เช็กว่าผู้ใช้คนนี้เคยคอมเมนต์เรื่องนี้หรือยัง (ถ้าเคยแล้วให้อัปเดตแทนการสร้างซ้ำ)
     const [[existing]] = await pool.query(
       'SELECT comment_id FROM game_comments WHERE game_id = ? AND user_id = ? LIMIT 1',
       [gameId, userId]
@@ -80,7 +79,7 @@ router.post('/games/:gameId/comments', authMiddleware, async (req, res) => {
   }
 });
 
-// 3. ลบคอมเมนต์ (ลบได้เฉพาะเจ้าของคอมเมนต์ หรือ Admin)
+// 3. ลบคอมเมนต์
 router.delete('/comments/:commentId', authMiddleware, async (req, res) => {
   try {
     const commentId = Number(req.params.commentId);
@@ -118,6 +117,51 @@ router.post('/games/:gameId/play-count', async (req, res) => {
     return res.json({ success: true });
   } catch (error) {
     return res.status(200).json({ success: false });
+  }
+});
+
+// 5. ดูข้อมูลโปรไฟล์สาธารณะของสมาชิก / นักเขียนคนอื่น
+router.get('/users/:username', async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim();
+    if (!username) {
+      return res.status(400).json({ success: false, message: 'ไม่พบชื่อผู้ใช้' });
+    }
+
+    const [[profile]] = await pool.query(
+      `SELECT user_id, username, display_name, avatar_url, cover_url, role, created_at
+       FROM users
+       WHERE username = ? AND status = 'active'
+       LIMIT 1`,
+      [username]
+    );
+
+    if (!profile) {
+      return res.status(404).json({ success: false, message: 'ไม่พบผู้ใช้งานรายนี้' });
+    }
+
+    // ดึงนิยายที่เผยแพร่แล้วของผู้ใช้คนนี้
+    const [games] = await pool.query(
+      `SELECT 
+        g.game_id, g.title, g.description, g.status, g.play_count, g.published_at,
+        cov.file_path AS cover_url,
+        thm.file_path AS thumbnail_url
+      FROM games g
+      LEFT JOIN assets cov ON g.cover_asset_id = cov.asset_id
+      LEFT JOIN assets thm ON g.thumbnail_asset_id = thm.asset_id
+      WHERE g.creator_user_id = ? AND g.status = 'published'
+      ORDER BY g.published_at DESC, g.game_id DESC`,
+      [profile.user_id]
+    );
+
+    return res.json({
+      success: true,
+      user: profile,
+      games,
+    });
+  } catch (error) {
+    console.error('Get public profile error:', error);
+    return res.status(500).json({ success: false, message: 'ไม่สามารถโหลดข้อมูลโปรไฟล์ได้' });
   }
 });
 

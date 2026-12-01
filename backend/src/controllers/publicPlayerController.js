@@ -1,4 +1,4 @@
-
+const pool = require('../config/db');
 const publicPlayerModel = require('../models/publicPlayerModel');
 
 const parseGameId = (value) => {
@@ -57,13 +57,34 @@ const getPublishedGameForPlay = async (req, res) => {
       });
     }
 
+    // นับยอดเข้าเล่น (+1) ทุกครั้งที่เปิดเล่นจริง
+    let currentPlayCount = Number(snapshot.game?.play_count || 0);
+    try {
+      await pool.query(
+        'UPDATE games SET play_count = COALESCE(play_count, 0) + 1 WHERE game_id = ?',
+        [gameId]
+      );
+      const [[row]] = await pool.query(
+        'SELECT play_count FROM games WHERE game_id = ? LIMIT 1',
+        [gameId]
+      );
+      if (row) {
+        currentPlayCount = Number(row.play_count || 0);
+      }
+    } catch (countErr) {
+      console.warn('Increment play_count warning:', countErr.message);
+    }
+
     const chapters = [...snapshot.chapters].sort(
       (a, b) => a.chapterOrder - b.chapterOrder
     );
 
     return res.json({
       success: true,
-      game: snapshot.game,
+      game: {
+        ...snapshot.game,
+        play_count: currentPlayCount
+      },
       version: {
         versionId: published.version_id,
         versionNumber: published.version_number,

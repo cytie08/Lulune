@@ -12,6 +12,7 @@ import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Profile from "./pages/Profile";
+import PublicProfile from "./pages/PublicProfile";
 
 import GameLibrary from "./pages/GameLibrary";
 import GameDetails from "./pages/GameDetails";
@@ -39,6 +40,7 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/games" element={<GameLibrary />} />
               <Route path="/games/:gameId" element={<GameDetails />} />
+              <Route path="/users/:username" element={<PublicProfile />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
 
