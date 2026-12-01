@@ -92,7 +92,7 @@ export default function PublicProfile() {
       {/* การ์ดโปรไฟล์ */}
       <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#171725]">
         {/* ภาพปกพื้นหลัง */}
-        <div className="relative h-36 w-full overflow-hidden bg-gradient-to-r from-purple-900/70 via-indigo-900/50 to-[#171725] sm:h-52">
+        <div className="relative z-0 h-36 w-full overflow-hidden bg-gradient-to-r from-purple-900/70 via-indigo-900/50 to-[#171725] sm:h-52">
           {profile.cover_url && (
             <img
               src={profile.cover_url}
@@ -102,15 +102,15 @@ export default function PublicProfile() {
           )}
         </div>
 
-        <div className="px-5 pb-7 sm:px-8">
+        <div className="relative z-10 px-5 pb-7 sm:px-8">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-4 sm:-mt-14">
             {/* รูปโปรไฟล์ */}
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#171725] bg-purple-600/30 text-purple-200 shadow-lg sm:h-28 sm:w-28">
+            <div className="relative z-10 flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#171725] bg-[#252538] text-purple-200 shadow-xl sm:h-28 sm:w-28">
               {profile.avatar_url ? (
                 <img
                   src={profile.avatar_url}
                   alt={displayName}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover object-top"
                 />
               ) : (
                 <UserRound size={48} />
