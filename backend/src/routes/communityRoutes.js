@@ -79,7 +79,7 @@ router.post('/games/:gameId/comments', authMiddleware, async (req, res) => {
   }
 });
 
-// 3. ลบคอมเมนต์
+// 3. ลบคอมเมนต์ (ลบได้เฉพาะเจ้าของคอมเมนต์ หรือ Admin)
 router.delete('/comments/:commentId', authMiddleware, async (req, res) => {
   try {
     const commentId = Number(req.params.commentId);
@@ -120,7 +120,7 @@ router.post('/games/:gameId/play-count', async (req, res) => {
   }
 });
 
-// 5. ดูข้อมูลโปรไฟล์สาธารณะของสมาชิก / นักเขียนคนอื่น
+// 5. ดูข้อมูลโปรไฟล์สาธารณะของสมาชิก / นักเขียนคนอื่น (ใช้ชื่อคอลัมน์ตาม gameModel.js จริง)
 router.get('/users/:username', async (req, res) => {
   try {
     const username = String(req.params.username || '').trim();
@@ -128,31 +128,58 @@ router.get('/users/:username', async (req, res) => {
       return res.status(400).json({ success: false, message: 'ไม่พบชื่อผู้ใช้' });
     }
 
-    const [[profile]] = await pool.query(
-      `SELECT user_id, username, display_name, avatar_url, cover_url, role, created_at
-       FROM users
-       WHERE username = ? AND status = 'active'
-       LIMIT 1`,
+    const [[rawUser]] = await pool.query(
+      'SELECT * FROM users WHERE username = ? LIMIT 1',
       [username]
     );
 
-    if (!profile) {
+    if (!rawUser) {
       return res.status(404).json({ success: false, message: 'ไม่พบผู้ใช้งานรายนี้' });
     }
 
-    // ดึงนิยายที่เผยแพร่แล้วของผู้ใช้คนนี้
-    const [games] = await pool.query(
-      `SELECT 
-        g.game_id, g.title, g.description, g.status, g.play_count, g.published_at,
-        cov.file_path AS cover_url,
-        thm.file_path AS thumbnail_url
-      FROM games g
-      LEFT JOIN assets cov ON g.cover_asset_id = cov.asset_id
-      LEFT JOIN assets thm ON g.thumbnail_asset_id = thm.asset_id
-      WHERE g.creator_user_id = ? AND g.status = 'published'
-      ORDER BY g.published_at DESC, g.game_id DESC`,
+    const profile = {
+      user_id: rawUser.user_id,
+      username: rawUser.username,
+      display_name: rawUser.display_name || rawUser.username,
+      avatar_url: rawUser.avatar_url || null,
+      cover_url: rawUser.cover_url || null,
+      role: rawUser.role || 'user',
+      created_at: rawUser.created_at || null,
+    };
+
+    const [rawGames] = await pool.query(
+      `SELECT g.*, gv.story_snapshot AS published_snapshot
+       FROM games g
+       LEFT JOIN game_versions gv 
+         ON gv.version_id = g.published_version_id AND gv.game_id = g.game_id
+       WHERE g.creator_id = ? AND g.status = 'published'
+       ORDER BY g.created_at DESC, g.game_id DESC`,
       [profile.user_id]
     );
+
+    const games = rawGames.map((g) => {
+      let snapCover = null;
+      let snapThumb = null;
+      try {
+        const snap =
+          typeof g.published_snapshot === 'string'
+            ? JSON.parse(g.published_snapshot)
+            : g.published_snapshot;
+        snapCover = snap?.game?.coverUrl ?? null;
+        snapThumb = snap?.game?.thumbnailUrl ?? null;
+      } catch (_) {}
+
+      return {
+        game_id: g.game_id,
+        title: g.title,
+        description: g.description,
+        status: g.status,
+        play_count: Number(g.play_count || 0),
+        cover_url: snapCover || g.cover_url || null,
+        thumbnail_url: snapThumb || g.thumbnail_url || null,
+        created_at: g.created_at,
+      };
+    });
 
     return res.json({
       success: true,
