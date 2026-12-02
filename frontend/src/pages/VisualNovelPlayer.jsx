@@ -401,10 +401,9 @@ export default function VisualNovelPlayer() {
   const shareUrl = useMemo(() => {
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
-    const apiOrigin = API_BASE.replace(/\/api\/?$/, "");
-    return `${apiOrigin}/api/share/games/${gameId}?redirect=${encodeURIComponent(
-      `${origin}/play/${gameId}`,
-    )}`;
+
+      return `${origin}/games/${gameId}/play`;
+
   }, [gameId]);
 
   useEffect(() => {

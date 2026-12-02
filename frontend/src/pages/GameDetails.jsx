@@ -19,6 +19,8 @@ import {
   Trash2,
   Send,
   Eye,
+  Share2,
+  Check,
 } from "lucide-react";
 
 import { getPublishedGame } from "../api/games";
@@ -60,6 +62,7 @@ export default function GameDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [copiedShare, setCopiedShare] = useState(false);
 
   // State สำหรับหน้าต่างรายงานนิยาย
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -157,6 +160,31 @@ export default function GameDetails() {
       active = false;
     };
   }, [game, gameId]);
+
+  const handleShareGame = async () => {
+    const shareUrl = `${window.location.origin}/games/${gameId}`;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: game?.title || "นิยายภาพบน Lulune",
+          text: game?.description || `ชวนมาอ่านนิยายภาพเรื่อง "${game?.title}" บน Lulune`,
+          url: shareUrl,
+        });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2500);
+    } catch {
+      window.prompt("คัดลอกลิงก์สำหรับแชร์นิยายเรื่องนี้:", shareUrl);
+    }
+  };
 
   const handleOpenReport = () => {
     if (!user) {
@@ -379,14 +407,25 @@ export default function GameDetails() {
               {continueUrl ? "เริ่มอ่านใหม่ตั้งแต่ต้น" : "เริ่มอ่านเรื่องนี้"}
             </Link>
 
-            <button
-              type="button"
-              onClick={handleOpenReport}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-300 transition hover:bg-red-500/20 sm:ml-auto sm:w-auto"
-            >
-              <Flag size={16} />
-              รายงานนิยาย
-            </button>
+            <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+              <button
+                type="button"
+                onClick={handleShareGame}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-purple-500/30 bg-purple-500/15 px-4 py-3 text-sm font-medium text-purple-200 transition hover:bg-purple-500/25 sm:flex-initial"
+              >
+                {copiedShare ? <Check size={16} className="text-emerald-400" /> : <Share2 size={16} />}
+                {copiedShare ? "คัดลอกลิงก์แล้ว!" : "แชร์นิยาย"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenReport}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-300 transition hover:bg-red-500/20 sm:flex-initial"
+              >
+                <Flag size={16} />
+                รายงานนิยาย
+              </button>
+            </div>
           </div>
 
           {latestSave && (
