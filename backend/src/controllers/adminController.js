@@ -31,7 +31,7 @@ const getDashboardData = async (req, res) => {
       'SELECT category_id, category_name AS name FROM game_categories ORDER BY category_id ASC'
     );
 
-    // ดึงรายการนิยาย + ยอดรายงานที่รอตรวจสอบ (pending_report_count)
+    // ดึงรายการนิยาย
     let games = [];
     try {
       const [rows] = await pool.query(`
@@ -48,7 +48,7 @@ const getDashboardData = async (req, res) => {
         LEFT JOIN (
           SELECT 
             game_id,
-            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+            SUM(CASE WHEN status = 'pending' OR status IS NULL THEN 1 ELSE 0 END) AS pending_count,
             COUNT(*) AS total_count
           FROM game_reports
           GROUP BY game_id
@@ -71,27 +71,38 @@ const getDashboardData = async (req, res) => {
       games = rows;
     }
 
-    // ดึงรายการแจ้งรายงานนิยาย (Reports)
+    // ดึงรายการแจ้งรายงานนิยาย (ดึงแบบปลอดภัย + แสดง log ใน terminal ถ้าพัง)
     let reports = [];
     try {
       const [reportRows] = await pool.query(`
         SELECT 
-          r.report_id, r.game_id, r.reason, r.details, r.status, r.created_at,
-          g.title AS game_title, g.status AS game_status,
+          r.*,
+          g.title AS game_title, 
+          g.status AS game_status,
           creator.username AS creator_username,
           reporter.username AS reporter_username
         FROM game_reports r
         LEFT JOIN games g ON r.game_id = g.game_id
         LEFT JOIN users creator ON g.creator_id = creator.user_id
         LEFT JOIN users reporter ON r.reporter_id = reporter.user_id
-        ORDER BY FIELD(r.status, 'pending', 'resolved', 'dismissed'), r.created_at DESC
+        WHERE r.status = 'pending' OR r.status IS NULL OR r.status = ''
+        ORDER BY r.created_at DESC
       `);
-      reports = reportRows;
+
+      const gameMap = new Map(games.map((g) => [Number(g.game_id), g]));
+      reports = reportRows.map((r) => {
+        const matchedGame = gameMap.get(Number(r.game_id));
+        return {
+          ...r,
+          status: r.status || 'pending',
+          game_category_id: matchedGame?.category_id ?? null,
+          game_category_name: matchedGame?.category_name ?? null,
+        };
+      });
     } catch (repErr) {
+      console.error('CRITICAL - Fetch reports failed:', repErr.message);
       reports = [];
     }
-
-    const pendingReportsCount = reports.filter((r) => r.status === 'pending').length;
 
     return res.json({
       success: true,
@@ -100,7 +111,7 @@ const getDashboardData = async (req, res) => {
         totalGames: gameCount.total,
         publishedGames: publishedCount.total,
         totalCategories: categoryCount.total,
-        pendingReports: pendingReportsCount,
+        pendingReports: reports.length,
       },
       users,
       games,
@@ -120,10 +131,33 @@ const getDashboardData = async (req, res) => {
 const resolveReport = async (req, res) => {
   try {
     const reportId = Number(req.params.id);
-    const { status } = req.body;
+    const { status, gameId, reasonFilter, dismissAll } = req.body;
 
     if (!['resolved', 'dismissed'].includes(status)) {
       return res.status(400).json({ success: false, message: 'สถานะรายงานไม่ถูกต้อง' });
+    }
+
+    if (dismissAll) {
+      if (reasonFilter && reasonFilter !== 'all') {
+        await pool.query(
+          "UPDATE game_reports SET status = ? WHERE (status = 'pending' OR status IS NULL) AND reason = ?",
+          [status, reasonFilter]
+        );
+      } else {
+        await pool.query(
+          "UPDATE game_reports SET status = ? WHERE status = 'pending' OR status IS NULL",
+          [status]
+        );
+      }
+      return res.json({ success: true, message: 'ยกฟ้องรายการที่รอตรวจสอบทั้งหมดเรียบร้อยแล้ว' });
+    }
+
+    if (gameId != null) {
+      await pool.query(
+        "UPDATE game_reports SET status = ? WHERE game_id = ? AND (status = 'pending' OR status IS NULL)",
+        [status, Number(gameId)]
+      );
+      return res.json({ success: true, message: 'อัปเดตสถานะรายงานของนิยายเรื่องนี้ทั้งหมดแล้ว' });
     }
 
     await pool.query('UPDATE game_reports SET status = ? WHERE report_id = ?', [status, reportId]);
@@ -160,7 +194,7 @@ const updateUserRole = async (req, res) => {
   }
 };
 
-// PATCH /api/admin/games/:id/status (พร้อมบันทึกแจ้งเตือนผู้แต่งเมื่อสั่งซ่อน)
+// PATCH /api/admin/games/:id/status
 const updateGameStatus = async (req, res) => {
   try {
     const gameId = Number(req.params.id);
@@ -180,17 +214,27 @@ const updateGameStatus = async (req, res) => {
 
     await pool.query('UPDATE games SET status = ? WHERE game_id = ?', [status, gameId]);
 
-    // ถ้าแอดมินสั่งซ่อน (draft) ให้ส่งแจ้งเตือนไปหาผู้แต่ง
-    if (status === 'draft' && game.creator_id) {
-      const cleanReason =
-        String(reason || '').trim() || 'เนื้อหาบางส่วนไม่เป็นไปตามแนวทางของชุมชน กรุณาตรวจสอบและแก้ไข';
+    if (status === 'draft') {
       try {
         await pool.query(
-          'INSERT INTO moderation_notifications (user_id, game_title, action_type, reason) VALUES (?, ?, ?, ?)',
-          [game.creator_id, game.title, 'hidden', cleanReason]
+          "UPDATE game_reports SET status = 'resolved' WHERE game_id = ? AND (status = 'pending' OR status IS NULL)",
+          [gameId]
         );
-      } catch (notifErr) {
-        console.error('Save moderation notification failed:', notifErr);
+      } catch (repErr) {
+        console.error('Auto resolve reports on hide failed:', repErr);
+      }
+
+      if (game.creator_id) {
+        const cleanReason =
+          String(reason || '').trim() || 'เนื้อหาบางส่วนไม่เป็นไปตามแนวทางของชุมชน กรุณาตรวจสอบและแก้ไข';
+        try {
+          await pool.query(
+            'INSERT INTO moderation_notifications (user_id, game_title, action_type, reason) VALUES (?, ?, ?, ?)',
+            [game.creator_id, game.title, 'hidden', cleanReason]
+          );
+        } catch (notifErr) {
+          console.error('Save moderation notification failed:', notifErr);
+        }
       }
     }
 
@@ -201,7 +245,7 @@ const updateGameStatus = async (req, res) => {
   }
 };
 
-// DELETE /api/admin/games/:id (พร้อมบันทึกแจ้งเตือนผู้แต่งเมื่อสั่งลบ)
+// DELETE /api/admin/games/:id
 const deleteGameByAdmin = async (req, res) => {
   try {
     const gameId = Number(req.params.id);
@@ -212,6 +256,15 @@ const deleteGameByAdmin = async (req, res) => {
       'SELECT game_id, title, creator_id FROM games WHERE game_id = ?',
       [gameId]
     );
+
+    try {
+      await pool.query(
+        "UPDATE game_reports SET status = 'resolved' WHERE game_id = ? AND (status = 'pending' OR status IS NULL)",
+        [gameId]
+      );
+    } catch (repErr) {
+      console.error('Auto resolve reports on delete failed:', repErr);
+    }
 
     await pool.query('DELETE FROM games WHERE game_id = ?', [gameId]);
 

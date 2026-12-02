@@ -13,7 +13,7 @@ export default function GameCard({ game, creatorMode = false }) {
   return (
     <Link
       to={detailPath}
-      className="group flex w-full max-w-[220px] flex-col min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#171725] transition hover:-translate-y-1 hover:border-purple-500/40 focus-visible:outline-2 focus-visible:outline-purple-400"
+      className="group flex w-full flex-col min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#171725] transition hover:-translate-y-1 hover:border-purple-500/40 focus-visible:outline-2 focus-visible:outline-purple-400"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-purple-900/50 to-indigo-950">
         <GameArtwork

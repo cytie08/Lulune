@@ -14,7 +14,7 @@ import GameCard from "../components/GameCard";
 import { getPublishedGames } from "../api/games";
 import { getCategories } from "../api/categories";
 
-const GAMES_PER_PAGE = 9;
+const GAMES_PER_PAGE = 15;
 
 export default function GameLibrary() {
   const [games, setGames] = useState([]);
@@ -374,7 +374,7 @@ export default function GameLibrary() {
           ) : (
             <>
               {/* Game Grid */}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                 {paginatedGames.map((game) => (
                   <GameCard key={game.game_id} game={game} />
                 ))}
