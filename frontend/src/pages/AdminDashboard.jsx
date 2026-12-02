@@ -11,6 +11,8 @@ import {
   ExternalLink,
   CheckCircle2,
   XCircle,
+  ChevronDown,
+  ChevronUp,
   Search,
   Plus,
   RefreshCw,
@@ -19,7 +21,6 @@ import {
   Image as ImageIcon,
   Flag,
   X,
-  CheckCheck,
 } from "lucide-react";
 import api from "../api/axios";
 
@@ -65,6 +66,7 @@ export default function AdminDashboard() {
     pendingReports: 0,
   });
   const [reports, setReports] = useState([]);
+  const [expandedReportGroups, setExpandedReportGroups] = useState({});
   const [games, setGames] = useState([]);
   const [categories, setCategories] = useState([]);
   const [users, setUsers] = useState([]);
@@ -119,30 +121,61 @@ export default function AdminDashboard() {
     [reports]
   );
 
-  // นับจำนวนแยกตามประเภทปัญหาการรายงาน
-  const reportReasonCounts = useMemo(() => {
-    const map = {};
-    pendingReportsList.forEach((r) => {
-      const key = r.reason || "อื่นๆ";
-      map[key] = (map[key] || 0) + 1;
-    });
-    return map;
-  }, [pendingReportsList]);
-
-  // กรองรายการแจ้งรายงานทีละใบ (ตามประเภทปัญหา + หมวดหมู่ของนิยาย)
-  const filteredReports = useMemo(() => {
-    return pendingReportsList.filter((r) => {
-      const matchReason =
-        selectedReportReason === "all" || (r.reason || "อื่นๆ") === selectedReportReason;
-      const matchCategory =
+  const categoryFilteredReports = useMemo(
+    () =>
+      pendingReportsList.filter((r) =>
         selectedReportCategory === "all"
           ? true
           : selectedReportCategory === "uncategorized"
           ? !r.game_category_id
-          : String(r.game_category_id) === String(selectedReportCategory);
-      return matchReason && matchCategory;
+          : String(r.game_category_id) === String(selectedReportCategory)
+      ),
+    [pendingReportsList, selectedReportCategory]
+  );
+
+  // นับจำนวนแยกตามประเภทการรายงาน
+  const reportReasonCounts = useMemo(() => {
+    const map = {};
+    categoryFilteredReports.forEach((r) => {
+      const key = r.reason || "อื่นๆ";
+      map[key] = (map[key] || 0) + 1;
     });
-  }, [pendingReportsList, selectedReportReason, selectedReportCategory]);
+    return map;
+  }, [categoryFilteredReports]);
+
+  // กรองรายการแจ้งรายงานทีละใบ (ตามประเภทปัญหา + หมวดหมู่ของนิยาย)
+  const filteredReports = useMemo(() => {
+    return categoryFilteredReports.filter(
+      (r) => selectedReportReason === "all" || (r.reason || "อื่นๆ") === selectedReportReason
+    );
+  }, [categoryFilteredReports, selectedReportReason]);
+
+  const groupedReports = useMemo(() => {
+    const groups = new Map();
+    filteredReports.forEach((report) => {
+      const key =
+        report.game_id != null ? `game-${report.game_id}` : `report-${report.report_id}`;
+      if (!groups.has(key)) {
+        const totalPendingCount = pendingReportsList.filter((pending) =>
+          report.game_id != null
+            ? Number(pending.game_id) === Number(report.game_id)
+            : pending.report_id === report.report_id
+        ).length;
+        groups.set(key, {
+          key,
+          gameId: report.game_id,
+          title: report.game_title,
+          creator: report.creator_username,
+          gameStatus: report.game_status,
+          categoryName: report.game_category_name,
+          reports: [],
+          totalPendingCount,
+        });
+      }
+      groups.get(key).reports.push(report);
+    });
+    return Array.from(groups.values());
+  }, [filteredReports, pendingReportsList]);
 
   const reportedGamesCount = useMemo(
     () => games.filter((g) => Number(g.pending_report_count || 0) > 0).length,
@@ -275,70 +308,23 @@ export default function AdminDashboard() {
     }
   };
 
-  // กดปิดเคส / ยกฟ้อง -> เคลียร์ทุกใบแจ้งของเรื่องเดียวกันให้ออกไปพร้อมกันทันที
+  // ปิดเคส / ยกฟ้องเฉพาะรายงานใบนี้
   const handleResolveReport = async (rep, status) => {
     try {
       setBusyId(`rep-${rep.report_id}`);
       await api.patch(`/admin/reports/${rep.report_id}`, {
         status,
-        gameId: rep.game_id,
       });
 
-      const removedCount = pendingReportsList.filter((r) =>
-        rep.game_id != null
-          ? Number(r.game_id) === Number(rep.game_id)
-          : r.report_id === rep.report_id
-      ).length;
-
-      setReports((prev) =>
-        prev.filter((r) =>
-          rep.game_id != null
-            ? Number(r.game_id) !== Number(rep.game_id)
-            : r.report_id !== rep.report_id
-        )
-      );
+      setReports((prev) => prev.filter((r) => r.report_id !== rep.report_id));
 
       notify(
         status === "resolved"
-          ? `ปิดเคสเรื่อง "${rep.game_title || "นิยาย"}" (${removedCount} รายการ) แล้ว`
-          : `ยกฟ้องเรื่อง "${rep.game_title || "นิยาย"}" (${removedCount} รายการ) แล้ว`
+          ? `ปิดรายงานเรื่อง "${rep.game_title || "นิยาย"}" แล้ว`
+          : `ยกฟ้องรายงานเรื่อง "${rep.game_title || "นิยาย"}" แล้ว`
       );
     } catch (err) {
       alert(err.response?.data?.message || "อัปเดตสถานะรายงานไม่สำเร็จ");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  // ปุ่มยกฟ้องทั้งหมด
-  const handleDismissAllFiltered = async () => {
-    const targetCount =
-      selectedReportReason === "all"
-        ? pendingReportsList.length
-        : pendingReportsList.filter((r) => (r.reason || "อื่นๆ") === selectedReportReason).length;
-
-    if (targetCount === 0) return;
-
-    const confirmText =
-      selectedReportReason === "all"
-        ? `ยืนยันยกฟ้องรายการรอตรวจสอบทั้งหมด ${targetCount} รายการใช่หรือไม่?`
-        : `ยืนยันยกฟ้องรายการในประเภท "${selectedReportReason}" ทั้งหมด ${targetCount} รายการใช่หรือไม่?`;
-
-    if (!window.confirm(confirmText)) return;
-
-    try {
-      setBusyId("dismiss-all");
-      const firstId = pendingReportsList[0]?.report_id || 0;
-      await api.patch(`/admin/reports/${firstId}`, {
-        status: "dismissed",
-        dismissAll: true,
-        reasonFilter: selectedReportReason,
-      });
-
-      notify(`ยกฟ้องทั้งหมด ${targetCount} รายการเรียบร้อยแล้ว`);
-      await fetchDashboard();
-    } catch (err) {
-      alert(err.response?.data?.message || "ไม่สามารถยกฟ้องทั้งหมดได้");
     } finally {
       setBusyId(null);
     }
@@ -523,7 +509,7 @@ export default function AdminDashboard() {
         </button>
       </div>
 
-      {/* TAB 1: รายการแจ้งรายงาน (แสดงทีละใบแจ้ง + กดแล้วหายทั้งเรื่อง) */}
+      {/* TAB 1: รายการแจ้งรายงาน (รวมเป็นกลุ่มตามเรื่อง) */}
       {activeTab === "reports" && (
         <div className="space-y-4">
           {pendingReportsList.length > 0 && (
@@ -540,7 +526,7 @@ export default function AdminDashboard() {
                       : "border border-white/10 bg-[#0d0d16] text-gray-300 hover:bg-white/10"
                   }`}
                 >
-                  ทั้งหมด ({pendingReportsList.length})
+                  ทั้งหมด ({categoryFilteredReports.length})
                 </button>
 
                 {Object.entries(reportReasonCounts).map(([reasonLabel, count]) => (
@@ -576,70 +562,77 @@ export default function AdminDashboard() {
                   <option value="uncategorized">ยังไม่ระบุหมวดหมู่</option>
                 </select>
 
-                {/* ปุ่มยกฟ้องทั้งหมด */}
-                <button
-                  type="button"
-                  disabled={busyId === "dismiss-all"}
-                  onClick={handleDismissAllFiltered}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#0d0d16] px-3.5 py-2 text-xs font-medium text-gray-300 transition hover:border-red-500/40 hover:bg-red-500/15 hover:text-red-200 disabled:opacity-50"
-                >
-                  <CheckCheck size={15} />
-                  {selectedReportReason === "all"
-                    ? `ยกฟ้องทั้งหมด (${pendingReportsList.length})`
-                    : `ยกฟ้องประเภทนี้ทั้งหมด (${reportReasonCounts[selectedReportReason] || 0})`}
-                </button>
               </div>
             </div>
           )}
 
-          {filteredReports.length === 0 ? (
+          {groupedReports.length === 0 ? (
             <div className="rounded-2xl border border-white/10 bg-[#151522] p-12 text-center text-gray-400">
               ไม่มีรายการแจ้งรายงานที่รอตรวจสอบในขณะนี้
             </div>
           ) : (
-            filteredReports.map((rep) => (
-              <div
-                key={rep.report_id}
-                className="rounded-2xl border border-red-500/40 bg-[#191420] p-5"
-              >
+            groupedReports.map((group) => {
+              const expanded = Boolean(expandedReportGroups[group.key]);
+              const latestReport = group.reports[0];
+              const reporterCount = new Set(
+                group.reports.map((report) => report.reporter_username).filter(Boolean)
+              ).size;
+              const reasonCounts = group.reports.reduce((counts, report) => {
+                const reason = report.reason || "อื่นๆ";
+                counts[reason] = (counts[reason] || 0) + 1;
+                return counts;
+              }, {});
+
+              return (
+                <div
+                  key={group.key}
+                  className="rounded-2xl border border-red-500/35 bg-[#191420] p-5"
+                >
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-red-500/20 px-2.5 py-0.5 text-xs font-semibold text-red-300">
-                        รอตรวจสอบ
+                        รอตรวจสอบ {group.totalPendingCount} รายงาน
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-lg bg-purple-500/20 px-2.5 py-0.5 text-xs font-medium text-purple-300">
                         <Tags size={12} />
-                        หมวดหมู่: {rep.game_category_name || "ยังไม่ระบุหมวดหมู่"}
+                        {group.categoryName || "ยังไม่ระบุหมวดหมู่"}
                       </span>
-                      <span className="rounded-lg bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                        หัวข้อ: {rep.reason}
-                      </span>
-                      <span className="text-xs text-gray-400">
-                        แจ้งโดย @{rep.reporter_username || "ไม่ระบุ"} •{" "}
-                        {new Date(rep.created_at).toLocaleString("th-TH")}
-                      </span>
+                      {group.reports.length !== group.totalPendingCount && (
+                        <span className="text-xs text-gray-400">
+                          ตรงกับตัวกรอง {group.reports.length} รายการ
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-lg font-bold text-white">
-                      เรื่อง: {rep.game_title || "(นิยายถูกลบไปแล้ว)"}
+                      {group.title || "(นิยายถูกลบไปแล้ว)"}
                       <span className="ml-2 text-sm font-normal text-gray-400">
-                        (ผู้แต่ง: @{rep.creator_username || "-"})
+                        ผู้แต่ง: @{group.creator || "-"}
                       </span>
                     </h3>
 
-                    {rep.details && (
-                      <p className="rounded-xl bg-black/30 p-3 text-sm text-gray-300">
-                        รายละเอียด: {rep.details}
-                      </p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {Object.entries(reasonCounts).map(([reason, count]) => (
+                        <span
+                          key={reason}
+                          className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200"
+                        >
+                          {reason} {count > 1 ? `(${count})` : ""}
+                        </span>
+                      ))}
+                      <span className="text-xs text-gray-400">
+                        {reporterCount || 1} ผู้แจ้ง · ล่าสุด{" "}
+                        {new Date(latestReport.created_at).toLocaleString("th-TH")}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {rep.game_title && (
+                    {group.title && group.gameId != null && (
                       <>
                         <Link
-                          to={`/games/${rep.game_id}`}
+                          to={`/games/${group.gameId}`}
                           target="_blank"
                           className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-xs font-medium text-gray-200 hover:bg-white/10"
                         >
@@ -647,17 +640,18 @@ export default function AdminDashboard() {
                           เปิดดูเรื่องนี้
                         </Link>
 
-                        {rep.game_status === "published" && (
+                        {group.gameStatus === "published" && (
                           <button
                             type="button"
                             onClick={() =>
                               handleToggleGameStatus({
-                                game_id: rep.game_id,
-                                title: rep.game_title,
+                                game_id: group.gameId,
+                                title: group.title,
                                 status: "published",
                               })
                             }
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/30"
+                            disabled={busyId === `game-status-${group.gameId}`}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/30 disabled:opacity-50"
                           >
                             <EyeOff size={14} />
                             ซ่อนเรื่องนี้
@@ -666,8 +660,9 @@ export default function AdminDashboard() {
 
                         <button
                           type="button"
-                          onClick={() => openDeleteModal(rep.game_id, rep.game_title)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600/25 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-600/40"
+                          onClick={() => openDeleteModal(group.gameId, group.title)}
+                          disabled={busyId === "modal-submit"}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600/25 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-600/40 disabled:opacity-50"
                         >
                           <Trash2 size={14} />
                           ลบนิยายทิ้ง
@@ -675,29 +670,71 @@ export default function AdminDashboard() {
                       </>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={busyId === `rep-${rep.report_id}`}
-                      onClick={() => handleResolveReport(rep, "resolved")}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/25 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-600/40"
-                    >
-                      <CheckCircle2 size={14} />
-                      ปิดเคส (จัดการแล้ว)
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busyId === `rep-${rep.report_id}`}
-                      onClick={() => handleResolveReport(rep, "dismissed")}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-medium text-gray-300 hover:bg-white/10"
-                    >
-                      <XCircle size={14} />
-                      ยกฟ้อง
-                    </button>
                   </div>
                 </div>
-              </div>
-            ))
+
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setExpandedReportGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
+                  }
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-medium text-gray-200 transition hover:bg-white/10"
+                >
+                  {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  {expanded ? "ซ่อนรายละเอียด" : `ดูรายงาน ${group.reports.length} รายการ`}
+                </button>
+
+                {expanded && (
+                  <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+                    {group.reports.map((report) => (
+                      <div
+                        key={report.report_id}
+                        className="rounded-xl border border-white/10 bg-black/20 p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200">
+                                {report.reason || "อื่นๆ"}
+                              </span>
+                              <span className="text-xs text-gray-400">
+                                @{report.reporter_username || "ไม่ระบุ"} ·{" "}
+                                {new Date(report.created_at).toLocaleString("th-TH")}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-300">
+                              {report.details?.trim() || "ไม่มีรายละเอียดเพิ่มเติม"}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyId === `rep-${report.report_id}`}
+                              onClick={() => handleResolveReport(report, "resolved")}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/25 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-600/40 disabled:opacity-50"
+                            >
+                              <CheckCircle2 size={14} />
+                              ปิดรายงานนี้
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === `rep-${report.report_id}`}
+                              onClick={() => handleResolveReport(report, "dismissed")}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 disabled:opacity-50"
+                            >
+                              <XCircle size={14} />
+                              ยกฟ้องรายงานนี้
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                </div>
+              );
+            })
           )}
         </div>
       )}
