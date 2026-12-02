@@ -2,8 +2,7 @@
 
 แพลตฟอร์มเว็บสำหรับ **สร้าง เผยแพร่ และเล่นเกม Visual Novel** ผู้สร้างสามารถจัดการเนื้อเรื่องแบบแยก Chapter, สร้าง Dialogue/Choice แบบแตกแขนง, จัดการตัวละครและภาพประกอบ และเผยแพร่เกมเป็นเวอร์ชัน ส่วนผู้เล่นสามารถค้นหาเกม เล่นเนื้อเรื่อง และบันทึกความคืบหน้าได้
 
-> Repository: https://github.com/cytie08/Lulune  
-> เอกสารนี้อธิบายการติดตั้งด้วย **บัญชีและทรัพยากรของผู้ติดตั้งเอง** ไม่ได้ให้สิทธิ์เข้าถึงฐานข้อมูลหรือ Cloudinary ของผู้พัฒนา
+[Repository](https://github.com/cytie08/Lulune) · [คู่มือฐานข้อมูล](database/README.md) · [คู่มือ Frontend](frontend/README.md)
 
 ## Tech Stack
 
@@ -29,12 +28,11 @@
 
 ## สิ่งที่ต้องเตรียม
 
-- Git และ Node.js รุ่น LTS พร้อม npm
+- Git และ Node.js 22.12 ขึ้นไปพร้อม npm สำหรับ Vite
 - บัญชี [TiDB Cloud](https://tidbcloud.com/) และฐานข้อมูลของตนเอง
 - บัญชี [Cloudinary](https://cloudinary.com/) สำหรับอัปโหลดรูปภาพและไฟล์สื่อ
 - บัญชี [Google Cloud Console](https://console.cloud.google.com/) (หากเปิดใช้งานปุ่มเข้าสู่ระบบด้วย Google)
 - สำหรับ Deploy: บัญชี [GitHub](https://github.com/) และ [Render](https://render.com/)
-- **ไฟล์ SQL Schema ของโปรเจกต์** สำหรับสร้างตารางและ Foreign Keys (ดูหัวข้อ Database)
 
 ## 1. Clone Repository
 
@@ -42,8 +40,6 @@
 git clone https://github.com/cytie08/Lulune.git
 cd Lulune
 ```
-
-โครงสร้างหลัก:
 
 ```text
 Lulune/
@@ -62,22 +58,21 @@ Lulune/
 │   ├── src/
 │   ├── index.html
 │   └── package.json
+├── database/
+│   ├── schema.sql              # โครงสร้างสำหรับฐานข้อมูลใหม่
+│   ├── seed.sql                # หมวดหมู่ตั้งต้น
+│   └── README.md
 └── README.md
 ```
 
-> ชื่อไฟล์บางส่วนอาจต่างกันตามเวอร์ชันของ Repository ให้ตรวจสอบโครงสร้างจริงก่อนแก้ไข
-
 ## 2. เตรียม Database บน TiDB Cloud
 
-1. สร้าง TiDB Cloud Cluster/Database ของตัวเอง เช่น `visualnoval`
-2. เปิดหน้า Connection Details แล้วจด **Host, Port, Username** และกำหนด Password (เก็บไว้เป็นความลับ)
-3. นำ **SQL Schema ของโปรเจกต์** ไปรันเพื่อสร้างตาราง, Indexes และ Foreign Keys **ก่อน** เปิด Backend (ตรวจสอบให้แน่ใจว่าตาราง `users` มีคอลัมน์ `cover_url` และ `avatar_url`)
-4. เพิ่มข้อมูลตั้งต้นที่จำเป็น เช่น `game_categories` หาก Schema ไม่ได้ Seed ไว้
-5. ดาวน์โหลด CA Certificate ที่ TiDB Cloud แนะนำสำหรับการเชื่อมต่อแบบ TLS และวางตาม Path ที่ Backend ตั้งค่าไว้
+1. สร้างและเลือกฐานข้อมูลว่างบน TiDB Cloud เช่น `visualnoval` โดยใช้ชื่อเดียวกับ `DB_NAME`
+2. รัน [schema.sql](database/schema.sql) ตามลำดับในไฟล์เพื่อสร้าง 16 ตาราง ซึ่งรวมความคิดเห็นและคะแนนรีวิว (`game_comments`) รายงาน (`game_reports`) และการแจ้งเตือน (`moderation_notifications`)
+3. รัน [seed.sql](database/seed.sql) เพื่อเพิ่มข้อมูลตั้งต้น 10 หมวดหมู่ในตาราง `game_categories` ก่อนเปิด Backend
+4. ใช้ Host, Port และ Username จากหน้า **Connect** ของ TiDB Cloud ตั้งรหัสผ่านใน Backend และใช้ CA ที่ตรงกับคลัสเตอร์
 
-ตารางหลักที่ระบบใช้งาน ได้แก่ `users`, `games`, `game_versions`, `chapters`, `story_nodes`, `story_edges`, `characters`, `character_expressions`, `assets`, `save_slots`, `auto_saves`, `game_categories`, `game_category_links`, `game_reports` และ `moderation_notifications`
-
-**สำคัญ:** Repository ต้องมี SQL Schema/คำสั่ง Migration ที่ครบและตรงกับโค้ดปัจจุบันเพื่อให้คนอื่นติดตั้งได้จริง หากยังไม่ได้ Commit ไฟล์ดังกล่าว ผู้ติดตั้งต้องขอ Schema จากผู้ดูแลโปรเจกต์ก่อน
+`schema.sql` ใช้สำหรับติดตั้งในฐานข้อมูลว่าง หากมีฐานข้อมูลเดิมให้ตรวจโครงสร้างจริงก่อนจัดทำ migration ดูรายชื่อตาราง คำสั่งตรวจสอบ และข้อจำกัดกับ Backend ใน [คู่มือฐานข้อมูล](database/README.md)
 
 ## 3. ตั้งค่า Backend (Local)
 
@@ -88,7 +83,7 @@ cd backend
 npm install
 ```
 
-สร้างไฟล์ `backend/.env` โดยใส่ค่าจริงของตัวเอง:
+สร้างไฟล์ `backend/.env` โดยใส่ค่าจริงของตนเอง
 
 ```dotenv
 NODE_ENV=development
@@ -115,45 +110,45 @@ GOOGLE_CLIENT_ID=YOUR_GOOGLE_OAUTH_CLIENT_ID
 - `CLOUDINARY_CLOUD_NAME` ต้องเป็น **Cloud Name จริงจาก Cloudinary Console** ไม่ใช่ Display Name
 - `JWT_SECRET` ต้องมีความยาวอย่างน้อย 32 ตัวอักษร และต้องไม่เผยแพร่
 
-เริ่ม Backend:
+เริ่ม Backend
 
 ```bash
 npm run dev
 ```
 
-หรือ:
+หรือใช้คำสั่งเริ่มเซิร์ฟเวอร์
 
 ```bash
 npm start
 ```
 
-ทดสอบ:
+ตรวจการเชื่อมต่อ
 
 ```text
 http://localhost:5000/
-http://localhost:5000/api/health
+http://localhost:5000/api/health/db
 http://localhost:5000/api/games
 ```
 
-Backend ควรเชื่อมต่อ TiDB ได้และส่ง JSON กลับมาโดยไม่มี Error 500
+`GET /api/health/db` ควรส่ง JSON ที่มี `success: true` เมื่อ Backend เชื่อมต่อ TiDB ได้ ส่วน `GET /api/games` ใช้ตรวจว่ารายการเกมอ่านจาก schema ได้
 
 ## 4. ตั้งค่า Frontend (Local)
 
-เปิด Terminal อีกหน้าต่างจากโฟลเดอร์หลัก:
+เปิด Terminal อีกหน้าต่างจากโฟลเดอร์หลัก
 
 ```bash
 cd frontend
 npm install
 ```
 
-สร้าง `frontend/.env`:
+สร้าง `frontend/.env`
 
 ```dotenv
 VITE_API_URL=http://localhost:5000/api
 VITE_GOOGLE_CLIENT_ID=YOUR_GOOGLE_OAUTH_CLIENT_ID
 ```
 
-เริ่ม Frontend:
+เริ่ม Frontend
 
 ```bash
 npm run dev
@@ -161,7 +156,7 @@ npm run dev
 
 เปิด URL ที่ Vite แสดง (ปกติ `http://localhost:5173`)
 
-**ข้อควรระวัง:** Frontend ของโปรเจกต์ใช้ตัวแปร **`VITE_API_URL`** และค่า URL ลงท้ายด้วย `/api` แล้ว ตรวจสอบไม่ให้โค้ดประกอบ URL เป็น `/api/api/...`
+ให้ `VITE_API_URL` ลงท้ายด้วย `/api` หนึ่งครั้ง หาก Vite แสดงพอร์ตอื่น ให้ปรับ `FRONTEND_URL` ฝั่ง Backend ให้ตรงกับ URL หน้าเว็บ ดูคำสั่ง build, lint และตัวอย่างเส้นทางใน [คู่มือ Frontend](frontend/README.md)
 
 ## 5. วิธีใช้งานระบบ
 
@@ -201,7 +196,7 @@ npm run dev
 4. เพิ่ม Environment Variables จาก `backend/.env` โดยใช้ค่า Production จริง (ห้ามนำไฟล์ `.env` ขึ้น GitHub)
 5. ตั้ง `NODE_ENV=production` และใช้ `JWT_SECRET` ที่ปลอดภัย (ยาว 32 ตัวอักษรขึ้นไป)
 6. Deploy และตรวจสอบ Logs ว่า Backend เชื่อมต่อ TiDB ได้
-7. เปิด URL Render ของตัวเอง เช่น `https://YOUR-API.onrender.com/api/health`
+7. เปิด health check ที่ `https://YOUR-API.onrender.com/api/health/db`
 
 **หมายเหตุ:** ห้ามใช้ Local Upload Directory เป็นที่เก็บรูปถาวรบน Render ระบบได้เชื่อมต่อ Cloudinary สำหรับจัดเก็บรูปโปรไฟล์ ภาพปก และ Asset ทั้งหมดเรียบร้อยแล้ว
 
@@ -223,7 +218,7 @@ VITE_API_URL=https://YOUR-API.onrender.com/api
 VITE_GOOGLE_CLIENT_ID=YOUR_GOOGLE_OAUTH_CLIENT_ID
 ```
 
-4. **ตั้งค่า Rewrite Rule (สำคัญมาก):** ไปที่แท็บ **Redirects / Rewrites** ของ Static Site บน Render แล้วเพิ่มกฎเพื่อป้องกันหน้า 404 เมื่อกด Refresh ในหน้าย่อยของ React Router:
+4. ไปที่ **Redirects / Rewrites** ของ Static Site บน Render แล้วเพิ่มกฎสำหรับ URL หน้าย่อยของ React Router [คู่มือ Rewrite บน Render](https://render.com/docs/redirects-rewrites)
 
 | Source | Destination | Action |
 | --- | --- | --- |
@@ -242,7 +237,7 @@ FRONTEND_URL=https://YOUR-FRONTEND.onrender.com
 
 ## 8. ตรวจสอบหลัง Deploy
 
-- [ ] หน้า Home/Explore เปิดได้
+- [ ] `GET /api/health/db` เชื่อมต่อ TiDB และหน้า Home/Explore เปิดได้
 - [ ] Refresh URL ลึก เช่น `/creator`, `/profile` หรือ `/admin` แล้วไม่พบหน้า `Not Found`
 - [ ] Register, Login, Google Login และ Logout ทำงานได้
 - [ ] หน้าโปรไฟล์สามารถอัปโหลด/ครอปรูปโปรไฟล์ ภาพปกพื้นหลัง และเปลี่ยนรหัสผ่านได้
@@ -251,6 +246,7 @@ FRONTEND_URL=https://YOUR-FRONTEND.onrender.com
 - [ ] อัปโหลดรูปแล้วได้ Cloudinary URL
 - [ ] Save รูป Draft ไม่เปลี่ยนรูปใน Explore/My Games จนกว่าจะ Publish ใหม่
 - [ ] เล่นเกม, Save Slot และ Continue ได้
+- [ ] สมาชิกรีวิวและรายงานเกมได้ ผู้ดูแลเปิดรายการรายงานได้ และเจ้าของเกมเห็นแจ้งเตือนเมื่อผู้ดูแลซ่อนเกม
 
 ## 9. ปัญหาที่พบบ่อย
 
